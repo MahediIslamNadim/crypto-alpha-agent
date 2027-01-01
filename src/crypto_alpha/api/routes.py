@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from crypto_alpha import __version__
 from crypto_alpha.api.auth import AuthConfig, require_auth
+from crypto_alpha.paper_trade.simulator import PaperTradingSimulator
 from crypto_alpha.scoring.outcome_tracker import OutcomeTracker
 from crypto_alpha.storage.models import SmartWalletRecord
 
@@ -42,6 +43,16 @@ class WalletCreateRequest(BaseModel):
 
 class SettingsUpdateRequest(BaseModel):
     values: dict[str, Any] = Field(default_factory=dict)
+
+
+class PaperTradeEntryRequest(BaseModel):
+    chain: str = Field(min_length=1)
+    symbol: str = Field(min_length=1)
+    entry_price: float = Field(gt=0)
+    conviction_score: int = Field(ge=0, le=100)
+    verdict: str = Field(min_length=1)
+    signal_id: int | None = None
+    token_address: str | None = None
 
 
 class SignalBroadcaster:
@@ -395,6 +406,40 @@ def build_api_router() -> APIRouter:
         )
         await db.conn.commit()
         return {"status": "updated", "settings": _mask_secrets(current)}
+
+    @router.get("/api/paper-trades", dependencies=[Depends(require_auth)])
+    async def list_paper_trades(
+        request: Request,
+        trade_status: str | None = Query(default=None, alias="status"),
+    ) -> dict[str, Any]:
+        sim = PaperTradingSimulator(request.app.state.db)
+        trades = await sim.list_trades(status=trade_status)
+        return {"count": len(trades), "trades": [t.model_dump() for t in trades]}
+
+    @router.get("/api/paper-trades/report", dependencies=[Depends(require_auth)])
+    async def get_paper_trade_report(request: Request) -> dict[str, Any]:
+        sim = PaperTradingSimulator(request.app.state.db)
+        report = await sim.compute_backtest_report()
+        return report.model_dump()
+
+    @router.post("/api/paper-trades/simulate", dependencies=[Depends(require_auth)])
+    async def simulate_paper_trade(
+        body: PaperTradeEntryRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        sim = PaperTradingSimulator(request.app.state.db)
+        trade = await sim.maybe_open_position(
+            chain=body.chain,
+            symbol=body.symbol,
+            entry_price=body.entry_price,
+            conviction_score=body.conviction_score,
+            verdict=body.verdict,
+            signal_id=body.signal_id,
+            token_address=body.token_address,
+        )
+        if trade is None:
+            return {"opened": False, "trade": None}
+        return {"opened": True, "trade": trade.model_dump()}
 
     @router.websocket("/ws/signals")
     async def websocket_signals(websocket: WebSocket) -> None:
