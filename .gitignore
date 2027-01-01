@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# Secrets & Local State
+.env
+.env.local
+*.db
+*.db-wal
+*.db-shm
+state.json
+state.tmp
+
+# Generated outputs & logs
+out/
+logs/
+*.log
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,18 @@
+[Unit]
+Description=CryptoAlpha AI Agent (Async Worker & Web Control Panel)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/crypto-alpha-agent
+EnvironmentFile=/opt/crypto-alpha-agent/.env
+ExecStart=/opt/crypto-alpha-agent/venv/bin/python -m crypto_alpha.main run
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
