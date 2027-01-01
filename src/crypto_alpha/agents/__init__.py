@@ -1,5 +1,19 @@
 """Multi-agent investigation pipeline modules."""
 
+from crypto_alpha.agents.analyst import (
+    AnalystThesis,
+    ChiefAnalystAgent,
+    MultiLLMRouter,
+    extract_json_object,
+)
+from crypto_alpha.agents.catalyst import (
+    AnnouncementEvent,
+    CatalystAgent,
+    CatalystAssessment,
+    ProtocolTvlSnapshot,
+    normalize_base_symbol,
+    parse_defillama_protocols,
+)
 from crypto_alpha.agents.scout import (
     DEFAULT_MAJOR_SYMBOLS,
     MarketRegime,
@@ -25,7 +39,14 @@ __all__ = [
     "KNOWN_CEX_WALLETS",
     "KNOWN_DEX_ROUTERS",
     "KNOWN_MEV_BOTS",
+    "AnalystThesis",
+    "AnnouncementEvent",
+    "CatalystAgent",
+    "CatalystAssessment",
+    "ChiefAnalystAgent",
     "MarketRegime",
+    "MultiLLMRouter",
+    "ProtocolTvlSnapshot",
     "ScoutAgent",
     "ScoutCandidate",
     "SecurityAgent",
@@ -35,6 +56,9 @@ __all__ = [
     "WalletActivityEvent",
     "WalletClassification",
     "check_wallet_exclusion",
+    "extract_json_object",
     "normalize_address",
+    "normalize_base_symbol",
+    "parse_defillama_protocols",
     "score_wallet_reputation",
 ]
