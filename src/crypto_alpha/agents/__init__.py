@@ -14,6 +14,11 @@ from crypto_alpha.agents.catalyst import (
     normalize_base_symbol,
     parse_defillama_protocols,
 )
+from crypto_alpha.agents.orchestrator import (
+    AlphaOrchestrator,
+    InvestigationTask,
+    PipelineOutcome,
+)
 from crypto_alpha.agents.scout import (
     DEFAULT_MAJOR_SYMBOLS,
     MarketRegime,
@@ -39,13 +44,16 @@ __all__ = [
     "KNOWN_CEX_WALLETS",
     "KNOWN_DEX_ROUTERS",
     "KNOWN_MEV_BOTS",
+    "AlphaOrchestrator",
     "AnalystThesis",
     "AnnouncementEvent",
     "CatalystAgent",
     "CatalystAssessment",
     "ChiefAnalystAgent",
+    "InvestigationTask",
     "MarketRegime",
     "MultiLLMRouter",
+    "PipelineOutcome",
     "ProtocolTvlSnapshot",
     "ScoutAgent",
     "ScoutCandidate",
