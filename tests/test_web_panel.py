@@ -37,6 +37,7 @@ async def test_web_control_panel_static_assets_and_api_mount(tmp_path: Path) -> 
             assert "Live Conviction Signal Feed" in html
             assert "Token Security Audit Drawer" in html
             assert "Win-Rate Analytics" in html
+            assert "Paper-Trading Equity Curve" in html
             assert "Smart-Money Watchlist" in html
             assert "Settings &amp; API Keys" in html
 
@@ -55,6 +56,9 @@ async def test_web_control_panel_static_assets_and_api_mount(tmp_path: Path) -> 
                 "/api/wallets",
                 "/api/stats",
                 "/api/settings",
+                "/api/paper-trades",
+                "/api/paper-trades/report",
+                "/api/paper-trades/simulate",
                 "/ws/signals",
             ):
                 assert endpoint in js

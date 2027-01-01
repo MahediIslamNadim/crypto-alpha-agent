@@ -48,6 +48,7 @@
   <nav class="tabs" role="tablist">
     <button class="tab active" data-tab="feed" role="tab" aria-selected="true">Live Signals</button>
     <button class="tab" data-tab="analytics" role="tab" aria-selected="false">Win-Rate Analytics</button>
+    <button class="tab" data-tab="paper" role="tab" aria-selected="false">Paper Trading</button>
     <button class="tab" data-tab="wallets" role="tab" aria-selected="false">Smart-Money Wallets</button>
     <button class="tab" data-tab="settings" role="tab" aria-selected="false">Settings &amp; API Keys</button>
   </nav>
@@ -173,6 +174,64 @@
             </thead>
             <tbody id="analytics-tbody">
               <tr><td colspan="5" class="empty-cell">Loading analytics...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- Tab: Paper-Trading Sandbox -->
+    <section id="tab-paper" class="tab-panel">
+      <div id="paper-kpis" class="kpi-grid"></div>
+
+      <div class="card chart-card">
+        <div class="card-header">
+          <div>
+            <h2>Paper-Trading Equity Curve</h2>
+            <p id="paper-chart-caption" class="muted">Simulated Grade A+ portfolio equity progression</p>
+          </div>
+          <select id="paper-status-filter">
+            <option value="">All Trades</option>
+            <option value="OPEN">Open Only</option>
+            <option value="CLOSED">Closed Only</option>
+          </select>
+        </div>
+        <div id="paper-equity-chart" class="chart-container" aria-label="Paper-Trading Equity Curve"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Simulate Grade A+ Entry</h2>
+          <span class="muted">Opens a virtual position when score &amp; verdict meet Grade A+ rules</span>
+        </div>
+        <form id="paper-sim-form" class="wallet-form">
+          <select id="paper-chain" required>
+            <option value="base">Base</option>
+            <option value="solana">Solana</option>
+            <option value="ethereum">Ethereum</option>
+            <option value="bsc">BSC</option>
+          </select>
+          <input id="paper-symbol" type="text" placeholder="Symbol (e.g. AERO)" required />
+          <input id="paper-price" type="number" step="any" min="0.000001" placeholder="Entry price USD" required />
+          <button type="submit" class="btn btn-primary">Simulate Entry</button>
+        </form>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>Chain</th>
+                <th>Status</th>
+                <th>Entry</th>
+                <th>Exit / High</th>
+                <th>Stop / TP</th>
+                <th>PnL</th>
+                <th>Reason</th>
+              </tr>
+            </thead>
+            <tbody id="paper-tbody">
+              <tr><td colspan="8" class="empty-cell">No paper trades recorded yet.</td></tr>
             </tbody>
           </table>
         </div>

@@ -9,6 +9,8 @@
     wsPingTimer: null,
     chart: null,
     series: null,
+    paperChart: null,
+    paperSeries: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -469,8 +471,113 @@
     });
   }
 
+
+  function initPaperChart() {
+    const container = $("paper-equity-chart");
+    if (!container) return;
+
+    if (window.LightweightCharts && typeof window.LightweightCharts.createChart === "function") {
+      container.innerHTML = "";
+      state.paperChart = window.LightweightCharts.createChart(container, {
+        width: container.clientWidth || 800,
+        height: 260,
+        layout: {
+          background: { color: "#0e1420" },
+          textColor: "#8ea0b8",
+        },
+        grid: {
+          vertLines: { color: "#1c2638" },
+          horzLines: { color: "#1c2638" },
+        },
+        rightPriceScale: { borderColor: "#243047" },
+        timeScale: { borderColor: "#243047" },
+      });
+      state.paperSeries = state.paperChart.addAreaSeries({
+        lineColor: "#10b981",
+        topColor: "rgba(16, 185, 129, 0.35)",
+        bottomColor: "rgba(16, 185, 129, 0.02)",
+        lineWidth: 2,
+      });
+      window.addEventListener("resize", () => {
+        if (state.paperChart && container.clientWidth > 0) {
+          state.paperChart.applyOptions({ width: container.clientWidth });
+        }
+      });
+    } else {
+      container.innerHTML =
+        '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#8ea0b8;">Equity Curve offline fallback active.</div>';
+    }
+  }
+
+  async function loadPaperTrading() {
+    const statusFilter = $("paper-status-filter") ? $("paper-status-filter").value : "";
+    const tradesUrl = statusFilter
+      ? `/api/paper-trades?status=${encodeURIComponent(statusFilter)}`
+      : "/api/paper-trades";
+
+    const [tradesResp, report] = await Promise.all([
+      apiFetch(tradesUrl),
+      apiFetch("/api/paper-trades/report"),
+    ]);
+
+    const pfText =
+      report.profit_factor === null || report.profit_factor === undefined
+        ? "∞"
+        : Number(report.profit_factor).toFixed(2);
+
+    const kpis = $("paper-kpis");
+    if (kpis) {
+      kpis.innerHTML = `
+        <div class="card kpi-card"><span class="kpi-label">Ending Equity</span><strong class="kpi-value accent">${fmtUsd(report.ending_equity_usd)}</strong></div>
+        <div class="card kpi-card"><span class="kpi-label">Total Return</span><strong class="kpi-value ${Number(report.total_return_pct) >= 0 ? "text-green" : "text-red"}">${fmtPct(report.total_return_pct)}</strong></div>
+        <div class="card kpi-card"><span class="kpi-label">Win Rate</span><strong class="kpi-value">${Number(report.win_rate_pct || 0).toFixed(1)}%</strong></div>
+        <div class="card kpi-card"><span class="kpi-label">Profit Factor</span><strong class="kpi-value">${pfText}</strong></div>
+        <div class="card kpi-card"><span class="kpi-label">Max Drawdown</span><strong class="kpi-value text-red">${fmtPct(report.max_drawdown_pct)}</strong></div>
+      `;
+    }
+
+    if (state.paperSeries && Array.isArray(report.equity_curve) && report.equity_curve.length) {
+      const pts = report.equity_curve.map((pt) => ({
+        time: Number(pt.timestamp),
+        value: Number(pt.equity_usd),
+      }));
+      if (pts.length === 1) {
+        pts.unshift({ time: pts[0].time - 300, value: Number(report.starting_equity_usd || 10000) });
+      }
+      state.paperSeries.setData(pts);
+      if (state.paperChart) state.paperChart.timeScale().fitContent();
+      $("paper-chart-caption").textContent = `Equity progression across ${report.closed_trades} closed trade(s)`;
+    }
+
+    const trades = tradesResp.trades || [];
+    const tbody = $("paper-tbody");
+    if (!tbody) return;
+    if (!trades.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">No paper trades recorded yet.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = trades
+      .map((t) => {
+        const pnlCls = Number(t.pnl_usd || 0) >= 0 ? "text-green" : "text-red";
+        const statusCls = t.status === "OPEN" ? "badge-mid" : "badge-high";
+        return `
+          <tr>
+            <td><strong>${escapeHtml(t.symbol)}</strong></td>
+            <td><span class="badge">${escapeHtml(String(t.chain || "").toUpperCase())}</span></td>
+            <td><span class="badge ${statusCls}">${escapeHtml(t.status)}</span></td>
+            <td class="mono">${fmtUsd(t.entry_price)}</td>
+            <td class="mono">${fmtUsd(t.exit_price ?? t.highest_price)}</td>
+            <td class="mono">${fmtUsd(t.stop_loss_price)} / ${fmtUsd(t.take_profit_price)}</td>
+            <td class="${pnlCls}">${fmtUsd(t.pnl_usd)} (${fmtPct(t.pnl_pct)})</td>
+            <td>${escapeHtml(t.exit_reason || "ACTIVE")}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
   async function bootstrapData() {
-    await Promise.all([loadSignals(), loadStats(), loadWallets(), loadSettings()]);
+    await Promise.all([loadSignals(), loadStats(), loadPaperTrading(), loadWallets(), loadSettings()]);
     connectWebSocket();
   }
 
@@ -527,6 +634,39 @@
       if (state.ws) state.ws.close();
       openAuthModal();
     });
+
+    if ($("paper-status-filter")) {
+      $("paper-status-filter").addEventListener("change", () =>
+        loadPaperTrading().catch((e) => showToast(e.message))
+      );
+    }
+    if ($("paper-sim-form")) {
+      $("paper-sim-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+          const resp = await apiFetch("/api/paper-trades/simulate", {
+            method: "POST",
+            body: JSON.stringify({
+              chain: $("paper-chain").value,
+              symbol: $("paper-symbol").value.trim().toUpperCase(),
+              entry_price: Number($("paper-price").value),
+              conviction_score: 90,
+              verdict: "BUY_ALPHA",
+            }),
+          });
+          if (resp.opened) {
+            showToast(`Simulated entry opened for ${resp.trade.symbol}.`);
+          } else {
+            showToast("Trade skipped (duplicate open position or max limit reached).");
+          }
+          $("paper-symbol").value = "";
+          $("paper-price").value = "";
+          await loadPaperTrading();
+        } catch (err) {
+          showToast(`Error: ${err.message}`);
+        }
+      });
+    }
 
     $("wallet-form").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -585,6 +725,7 @@
   document.addEventListener("DOMContentLoaded", async () => {
     bindEvents();
     initChart();
+    initPaperChart();
     await loadHealth();
     try {
       await bootstrapData();
