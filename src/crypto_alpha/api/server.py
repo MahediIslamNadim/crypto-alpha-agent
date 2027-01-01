@@ -1,0 +1,54 @@
+"""FastAPI application factory with optional static Web Control Panel mount."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from crypto_alpha import __version__
+from crypto_alpha.api.auth import AuthConfig
+from crypto_alpha.api.routes import SignalBroadcaster, build_api_router
+from crypto_alpha.config import Settings
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from crypto_alpha.storage.db import Database
+
+
+def create_app(
+    *,
+    db: Database,
+    settings: Settings | None = None,
+    auth_token: str = "",
+    session_secret: str = "",
+    broadcaster: SignalBroadcaster | None = None,
+    web_dir: Path | None = None,
+) -> FastAPI:
+    """Create and configure the CryptoAlpha FastAPI application."""
+    cfg = settings or Settings()
+    resolved_token = auth_token or str(getattr(cfg, "dashboard_token", "") or "")
+    resolved_secret = session_secret or str(getattr(cfg, "session_secret", "") or "")
+
+    app = FastAPI(
+        title="CryptoAlpha AI Agent API",
+        version=__version__,
+        docs_url="/api/docs",
+        redoc_url=None,
+    )
+    app.state.db = db
+    app.state.settings = cfg
+    app.state.auth = AuthConfig(
+        api_token=resolved_token,
+        session_secret=resolved_secret,
+    )
+    app.state.broadcaster = broadcaster or SignalBroadcaster()
+
+    app.include_router(build_api_router())
+
+    if web_dir is not None and web_dir.is_dir():
+        app.mount("/", StaticFiles(directory=str(web_dir), html=True), name="web")
+
+    return app
