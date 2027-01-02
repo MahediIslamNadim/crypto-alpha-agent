@@ -576,8 +576,181 @@
       .join("");
   }
 
+  function healthBadgeClass(stateVal) {
+    const s = String(stateVal || "").toUpperCase();
+    if (s === "CLOSED" || s === "HEALTHY") return "badge-high";
+    if (s === "HALF_OPEN" || s === "DEGRADED") return "badge-mid";
+    return "badge-low";
+  }
+
+  async function loadSourceHealth() {
+    const tbody = $("sources-tbody");
+    if (!tbody) return;
+    const data = await apiFetch("/api/monitoring/sources");
+    const statusBadge = $("ops-health-status");
+    if (statusBadge) {
+      statusBadge.textContent = String(data.status || "HEALTHY");
+      statusBadge.className = `badge ${healthBadgeClass(data.status)}`;
+    }
+    const kpiEl = $("ops-health-kpis");
+    if (kpiEl) {
+      kpiEl.innerHTML = `
+        <div class="card kpi-card"><span class="kpi-label">Tracked Sources</span><strong class="kpi-value">${Number(data.total_sources || 0)}</strong></div>
+        <div class="card kpi-card"><span class="kpi-label">Open Circuits</span><strong class="kpi-value ${Number(data.open_circuits || 0) > 0 ? "text-red" : ""}">${Number(data.open_circuits || 0)}</strong></div>
+        <div class="card kpi-card"><span class="kpi-label">Half-Open</span><strong class="kpi-value">${Number(data.half_open_circuits || 0)}</strong></div>
+        <div class="card kpi-card"><span class="kpi-label">Overall Status</span><strong class="kpi-value">${escapeHtml(data.status || "HEALTHY")}</strong></div>
+      `;
+    }
+    const sources = data.sources || [];
+    if (!sources.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-cell">No upstream source telemetry recorded yet.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = sources
+      .map(
+        (src) => `
+        <tr>
+          <td><strong>${escapeHtml(src.source)}</strong></td>
+          <td><span class="badge ${healthBadgeClass(src.state)}">${escapeHtml(src.state)}</span></td>
+          <td>${Number(src.success_rate_pct || 0).toFixed(1)}%</td>
+          <td class="mono">${Number(src.avg_latency_ms || 0).toFixed(1)} / ${Number(src.p95_latency_ms || 0).toFixed(1)}</td>
+          <td>${Number(src.total_failures || 0)} (streak ${Number(src.consecutive_failures || 0)})</td>
+          <td class="mono">${Number(src.cooldown_remaining_sec || 0).toFixed(0)}s</td>
+          <td>
+            <button type="button" class="btn btn-secondary reset-source-btn" data-source="${escapeHtml(src.source)}">
+              Reset Circuit
+            </button>
+          </td>
+        </tr>
+      `
+      )
+      .join("");
+    tbody.querySelectorAll(".reset-source-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await apiFetch(`/api/monitoring/sources/${encodeURIComponent(btn.dataset.source)}/reset`, {
+            method: "POST",
+          });
+          showToast(`Circuit reset for ${btn.dataset.source}.`);
+          await loadSourceHealth();
+        } catch (err) {
+          showToast(`Error: ${err.message}`);
+        }
+      });
+    });
+  }
+
+  function renderRiskDecision(decision) {
+    const box = $("risk-result");
+    if (!box) return;
+    const approved = Boolean(decision.approved);
+    box.classList.remove("hidden", "risk-approved", "risk-rejected");
+    box.classList.add(approved ? "risk-approved" : "risk-rejected");
+    const notes = [...(decision.blocked_by || []), ...(decision.reasons || [])];
+    const notesHtml = notes.length
+      ? `<ul class="risk-notes">${notes.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul>`
+      : "";
+    box.innerHTML = `
+      <div class="risk-result-header">
+        <strong>${escapeHtml(decision.symbol)} (${escapeHtml(String(decision.chain || "").toUpperCase())})</strong>
+        <span class="badge ${approved ? "badge-high" : "badge-low"}">${approved ? "APPROVED" : "REJECTED"}</span>
+      </div>
+      <div class="risk-grid">
+        <div class="risk-metric"><span class="kpi-label">Recommended Size</span><strong>${fmtUsd(decision.recommended_size_usd)}</strong></div>
+        <div class="risk-metric"><span class="kpi-label">Quantity</span><strong class="mono">${Number(decision.recommended_qty || 0).toFixed(4)}</strong></div>
+        <div class="risk-metric"><span class="kpi-label">Risk Amount</span><strong>${fmtUsd(decision.risk_amount_usd)}</strong></div>
+        <div class="risk-metric"><span class="kpi-label">Reward : Risk</span><strong>${Number(decision.reward_risk_ratio || 0).toFixed(2)}x</strong></div>
+        <div class="risk-metric"><span class="kpi-label">Half-Kelly</span><strong>${Number(decision.kelly_adjusted_pct || 0).toFixed(2)}%</strong></div>
+        <div class="risk-metric"><span class="kpi-label">Vol Scale</span><strong>${Number(decision.volatility_scale || 0).toFixed(2)}x</strong></div>
+        <div class="risk-metric"><span class="kpi-label">Chain Capacity Left</span><strong>${fmtUsd(decision.remaining_chain_capacity_usd)}</strong></div>
+      </div>
+      ${notesHtml}
+    `;
+  }
+
+  async function loadMutes() {
+    const tbody = $("mutes-tbody");
+    if (!tbody) return;
+    const data = await apiFetch("/api/mutes");
+    const mutes = data.mutes || [];
+    if ($("mute-count")) $("mute-count").textContent = `${mutes.length} muted`;
+    if (!mutes.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">No active muted tokens.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = mutes
+      .map((m) => {
+        const exp = m.expires_at ? new Date(Number(m.expires_at) * 1000).toLocaleString() : "—";
+        return `
+          <tr>
+            <td><span class="badge">${escapeHtml(String(m.chain || "").toUpperCase())}</span></td>
+            <td><strong>${escapeHtml(m.symbol)}</strong></td>
+            <td>${escapeHtml(m.reason || "—")}</td>
+            <td class="mono">${escapeHtml(exp)}</td>
+            <td>
+              <button
+                type="button"
+                class="btn btn-danger unmute-btn"
+                data-chain="${escapeHtml(m.chain)}"
+                data-symbol="${escapeHtml(m.symbol)}"
+              >
+                Unmute
+              </button>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+    tbody.querySelectorAll(".unmute-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await apiFetch(
+            `/api/mutes/${encodeURIComponent(btn.dataset.chain)}/${encodeURIComponent(btn.dataset.symbol)}`,
+            { method: "DELETE" }
+          );
+          showToast(`Unmuted ${btn.dataset.symbol}.`);
+          await loadMutes();
+        } catch (err) {
+          showToast(`Error: ${err.message}`);
+        }
+      });
+    });
+  }
+
+  async function downloadExport(url) {
+    const resp = await fetch(url, { credentials: "same-origin" });
+    if (resp.status === 401) {
+      openAuthModal("Session expired or access token required.");
+      throw new Error("Unauthorized");
+    }
+    if (!resp.ok) {
+      throw new Error(`Export failed (HTTP ${resp.status})`);
+    }
+    const blob = await resp.blob();
+    const disp = resp.headers.get("Content-Disposition") || "";
+    const match = disp.match(/filename="([^"]+)"/);
+    const filename = match ? match[1] : "crypto_alpha_export";
+    const objUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(objUrl);
+    showToast(`Downloaded ${filename}`);
+  }
+
   async function bootstrapData() {
-    await Promise.all([loadSignals(), loadStats(), loadPaperTrading(), loadWallets(), loadSettings()]);
+    await Promise.all([
+      loadSignals(),
+      loadStats(),
+      loadPaperTrading(),
+      loadWallets(),
+      loadSettings(),
+      loadSourceHealth(),
+      loadMutes(),
+    ]);
     connectWebSocket();
   }
 
@@ -686,6 +859,69 @@
       } catch (err) {
         showToast(`Error: ${err.message}`);
       }
+    });
+
+    if ($("refresh-sources-btn")) {
+      $("refresh-sources-btn").addEventListener("click", () =>
+        loadSourceHealth()
+          .then(() => showToast("Source health refreshed."))
+          .catch((e) => showToast(`Error: ${e.message}`))
+      );
+    }
+
+    if ($("risk-size-form")) {
+      $("risk-size-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+          const volRaw = $("risk-vol").value.trim();
+          const payload = {
+            equity_usd: Number($("risk-equity").value),
+            chain: $("risk-chain").value,
+            symbol: $("risk-symbol").value.trim().toUpperCase(),
+            entry_price: Number($("risk-entry").value),
+            stop_loss_price: Number($("risk-sl").value),
+            take_profit_price: Number($("risk-tp").value),
+            conviction_score: Number($("risk-score").value),
+          };
+          if (volRaw !== "") payload.volatility_24h_pct = Number(volRaw);
+          const decision = await apiFetch("/api/risk/size-position", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          renderRiskDecision(decision);
+        } catch (err) {
+          showToast(`Error: ${err.message}`);
+        }
+      });
+    }
+
+    if ($("mute-form")) {
+      $("mute-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+          await apiFetch("/api/mutes", {
+            method: "POST",
+            body: JSON.stringify({
+              chain: $("mute-chain").value,
+              symbol: $("mute-symbol").value.trim().toUpperCase(),
+              duration_hours: Number($("mute-hours").value || 24),
+              reason: $("mute-reason").value.trim(),
+            }),
+          });
+          $("mute-symbol").value = "";
+          $("mute-reason").value = "";
+          showToast("Token muted.");
+          await loadMutes();
+        } catch (err) {
+          showToast(`Error: ${err.message}`);
+        }
+      });
+    }
+
+    document.querySelectorAll(".export-btn").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        downloadExport(btn.dataset.exportUrl).catch((err) => showToast(`Error: ${err.message}`))
+      );
     });
 
     $("settings-form").addEventListener("submit", async (e) => {

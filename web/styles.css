@@ -526,8 +526,70 @@ tbody tr:hover {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
+/* Operations, Risk & Exports Tab */
+.mute-form {
+  display: grid;
+  grid-template-columns: 130px 160px 100px 1fr auto;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.risk-result-box {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+}
+
+.risk-result-box.risk-approved {
+  border-color: rgba(16, 185, 129, 0.55);
+}
+
+.risk-result-box.risk-rejected {
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
+.risk-result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.risk-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.risk-metric {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.risk-notes {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 @media (max-width: 760px) {
-  .wallet-form {
+  .wallet-form,
+  .mute-form {
     grid-template-columns: 1fr;
   }
   .topbar {
