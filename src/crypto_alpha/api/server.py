@@ -10,12 +10,14 @@ from fastapi.staticfiles import StaticFiles
 from crypto_alpha import __version__
 from crypto_alpha.api.auth import AuthConfig
 from crypto_alpha.api.exports import build_exports_router
+from crypto_alpha.api.monitoring_routes import build_monitoring_router
 from crypto_alpha.api.routes import SignalBroadcaster, build_api_router
 from crypto_alpha.api.security import (
     LoginRateLimiter,
     register_security_headers_middleware,
 )
 from crypto_alpha.config import Settings
+from crypto_alpha.monitoring.health import SourceHealthMonitor
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,6 +33,7 @@ def create_app(
     session_secret: str = "",
     broadcaster: SignalBroadcaster | None = None,
     login_limiter: LoginRateLimiter | None = None,
+    health_monitor: SourceHealthMonitor | None = None,
     web_dir: Path | None = None,
 ) -> FastAPI:
     """Create and configure the CryptoAlpha FastAPI application."""
@@ -52,10 +55,12 @@ def create_app(
     )
     app.state.broadcaster = broadcaster or SignalBroadcaster()
     app.state.login_limiter = login_limiter or LoginRateLimiter()
+    app.state.health_monitor = health_monitor or SourceHealthMonitor()
 
     register_security_headers_middleware(app)
     app.include_router(build_api_router())
     app.include_router(build_exports_router())
+    app.include_router(build_monitoring_router())
 
     if web_dir is not None and web_dir.is_dir():
         app.mount("/", StaticFiles(directory=str(web_dir), html=True), name="web")
