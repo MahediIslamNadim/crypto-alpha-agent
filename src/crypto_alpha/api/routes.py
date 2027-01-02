@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from crypto_alpha import __version__
 from crypto_alpha.api.auth import AuthConfig, require_auth
+from crypto_alpha.api.security import LoginRateLimiter, extract_client_ip
 from crypto_alpha.paper_trade.simulator import PaperTradingSimulator
 from crypto_alpha.scoring.outcome_tracker import OutcomeTracker
 from crypto_alpha.storage.models import SmartWalletRecord
@@ -127,11 +128,25 @@ def build_api_router() -> APIRouter:
     @router.post("/api/auth/login")
     async def login(body: LoginRequest, request: Request, response: Response) -> dict[str, Any]:
         auth: AuthConfig = request.app.state.auth
+        limiter: LoginRateLimiter | None = getattr(request.app.state, "login_limiter", None)
+        client_ip = extract_client_ip(request)
+        if limiter is not None:
+            retry_after = limiter.retry_after_seconds(client_ip)
+            if retry_after > 0:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Too many failed login attempts. Try again later.",
+                    headers={"Retry-After": str(retry_after)},
+                )
         if not auth.verify_api_token(body.token):
+            if limiter is not None:
+                limiter.record_failure(client_ip)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid access token",
             )
+        if limiter is not None:
+            limiter.record_success(client_ip)
         auth.set_cookie(response, secure=request.url.scheme == "https")
         return {"status": "authenticated"}
 
