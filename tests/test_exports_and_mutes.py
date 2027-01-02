@@ -30,7 +30,7 @@ async def test_exports_csv_json_and_persistent_mutes(tmp_path: Path) -> None:
                 signal_type="SMART_MONEY_CLUSTER",
                 entry_price=1.25,
                 conviction_score=91,
-                verdict="BUY_ALPHA",
+                verdict="WATCH_HIGH",
                 ai_summary_bn="=HYPERLINK(\"http://bad\")",
             )
         )
@@ -40,7 +40,7 @@ async def test_exports_csv_json_and_persistent_mutes(tmp_path: Path) -> None:
             symbol="AERO",
             entry_price=1.25,
             conviction_score=91,
-            verdict="BUY_ALPHA",
+            verdict="WATCH_HIGH",
         )
 
         app = create_app(

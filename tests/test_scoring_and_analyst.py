@@ -267,3 +267,76 @@ async def test_chief_analyst_multi_llm_fallback_to_gemini_and_deterministic() ->
     assert fallback_thesis.provider_used == "deterministic_fallback"
     assert "কনভিকশন স্কোর" in fallback_thesis.summary_bn
     assert fallback_thesis.conviction_score == conviction.score
+
+
+@pytest.mark.asyncio
+async def test_chief_analyst_from_settings_supports_freellmapi_and_gemini() -> None:
+    from crypto_alpha.config import Settings
+
+    freellm_cfg = Settings(
+        _env_file=None,
+        llm_api_base="http://127.0.0.1:3001/v1/",
+        llm_api_key="freellmapi-unified-test",
+        llm_models="auto,auto:fast",
+    )
+    fake_http = _FakeLLMHTTPClient(
+        [
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "verdict": "WATCH_HIGH",
+                                    "summary_bn": "FreeLLMAPI থেকে সফল বিশ্লেষণ।",
+                                    "summary_en": "Successful analysis via FreeLLMAPI.",
+                                    "bull_case": ["Strong smart-money inflow"],
+                                    "bear_case": ["Short-term volatility"],
+                                    "red_flags": [],
+                                    "entry_plan": "Scale in gradually.",
+                                    "invalidation_level": "Below support.",
+                                },
+                                ensure_ascii=False,
+                            )
+                        }
+                    }
+                ]
+            }
+        ]
+    )
+    analyst = ChiefAnalystAgent.from_settings(fake_http, freellm_cfg)  # type: ignore[arg-type]
+    assert analyst.router.openai_base_url == "http://127.0.0.1:3001/v1"
+    assert analyst.router.openai_api_key == "freellmapi-unified-test"
+    assert analyst.router.openai_models == ["auto", "auto:fast"]
+    assert analyst.router.gemini_api_key == ""
+
+    conviction = ConvictionScoringEngine().score(
+        ConvictionInput(
+            security_passed=True,
+            security_score=90.0,
+            smart_money_score=85.0,
+            price_volume_score=80.0,
+            catalyst_score=80.0,
+            market_regime="BULLISH",
+        )
+    )
+    thesis = await analyst.analyze(
+        symbol="SOL",
+        chain="solana",
+        conviction=conviction,
+        evidence={"source": "freellmapi_test"},
+    )
+    assert thesis.provider_used == "openai_compat:auto"
+    assert thesis.verdict == "WATCH_HIGH"
+    assert fake_http.calls == ["http://127.0.0.1:3001/v1/chat/completions"]
+
+    gemini_cfg = Settings(
+        _env_file=None,
+        llm_api_base="https://generativelanguage.googleapis.com/v1beta",
+        llm_api_key="gemini-test-key",
+        llm_models="gemini-2.5-flash-lite,gemini-2.5-flash",
+    )
+    gemini_analyst = ChiefAnalystAgent.from_settings(fake_http, gemini_cfg)  # type: ignore[arg-type]
+    assert gemini_analyst.router.openai_base_url == ""
+    assert gemini_analyst.router.gemini_api_key == "gemini-test-key"
+    assert gemini_analyst.router.gemini_model == "gemini-2.5-flash-lite"

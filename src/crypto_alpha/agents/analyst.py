@@ -238,15 +238,50 @@ class ChiefAnalystAgent:
     ) -> ChiefAnalystAgent:
         """Build a `ChiefAnalystAgent` directly from `Settings` environment config."""
         cfg = settings or Settings()
-        models_fn = getattr(cfg, "llm_model_list", None)
-        openai_models: list[str] = models_fn() if callable(models_fn) else []
+        raw_models = getattr(cfg, "llm_model_list", [])
+        models = raw_models() if callable(raw_models) else list(raw_models)
+        base_url = str(
+            getattr(cfg, "llm_api_base", "") or getattr(cfg, "llm_base_url", "") or ""
+        ).strip()
+        api_key = str(getattr(cfg, "llm_api_key", "") or "").strip()
+        fallback_base = str(getattr(cfg, "llm_fallback_api_base", "") or "").strip()
+        fallback_key = str(getattr(cfg, "llm_fallback_api_key", "") or "").strip()
+        explicit_gemini_key = str(getattr(cfg, "gemini_api_key", "") or "").strip()
+
+        is_primary_gemini = "generativelanguage.googleapis.com" in base_url.lower()
+        is_fallback_gemini = "generativelanguage.googleapis.com" in fallback_base.lower()
+
+        openai_base = ""
+        openai_key = ""
+        openai_models: list[str] = []
+        gemini_key = explicit_gemini_key
+        gemini_model = str(
+            getattr(cfg, "gemini_model", DEFAULT_GEMINI_MODEL) or DEFAULT_GEMINI_MODEL
+        )
+
+        if base_url and not is_primary_gemini:
+            openai_base = base_url
+            openai_key = api_key
+            openai_models = models or ["auto"]
+            if not gemini_key and is_fallback_gemini and fallback_key:
+                gemini_key = fallback_key
+        elif is_primary_gemini:
+            if not gemini_key:
+                gemini_key = api_key
+            if models:
+                gemini_model = models[0]
+            if fallback_base and not is_fallback_gemini:
+                openai_base = fallback_base
+                openai_key = fallback_key
+                openai_models = ["auto"]
+
         router = MultiLLMRouter(
             http,
-            openai_base_url=str(getattr(cfg, "llm_base_url", "") or ""),
-            openai_api_key=str(getattr(cfg, "llm_api_key", "") or ""),
+            openai_base_url=openai_base,
+            openai_api_key=openai_key,
             openai_models=openai_models,
-            gemini_api_key=str(getattr(cfg, "gemini_api_key", "") or ""),
-            gemini_model=str(getattr(cfg, "gemini_model", DEFAULT_GEMINI_MODEL) or DEFAULT_GEMINI_MODEL),
+            gemini_api_key=gemini_key,
+            gemini_model=gemini_model,
         )
         return cls(router, settings=cfg)
 
