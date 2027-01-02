@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from crypto_alpha import __version__
 from crypto_alpha.api.auth import AuthConfig
+from crypto_alpha.api.exports import build_exports_router
 from crypto_alpha.api.routes import SignalBroadcaster, build_api_router
 from crypto_alpha.api.security import (
     LoginRateLimiter,
@@ -54,6 +55,7 @@ def create_app(
 
     register_security_headers_middleware(app)
     app.include_router(build_api_router())
+    app.include_router(build_exports_router())
 
     if web_dir is not None and web_dir.is_dir():
         app.mount("/", StaticFiles(directory=str(web_dir), html=True), name="web")
