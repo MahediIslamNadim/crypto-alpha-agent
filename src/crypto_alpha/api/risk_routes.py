@@ -8,6 +8,11 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
+from crypto_alpha.agents.token_unlocks import (
+    TokenSupplyProfile,
+    TokenUnlockAnalyzer,
+    UnlockEvent,
+)
 from crypto_alpha.api.auth import require_auth
 from crypto_alpha.paper_trade.risk_manager import (
     OpenPositionExposure,
@@ -30,6 +35,13 @@ class RiskSizePayload(BaseModel):
     win_rate_pct: float | None = Field(default=None, ge=0.0, le=100.0)
     volatility_24h_pct: float | None = Field(default=None, ge=0.0)
     realized_pnl_24h_usd: float | None = None
+
+
+class TokenUnlockRiskPayload(BaseModel):
+    """Request body for `POST /api/risk/token-unlock`."""
+
+    profile: TokenSupplyProfile
+    events: list[UnlockEvent] = Field(default_factory=list)
 
 
 def build_risk_router() -> APIRouter:
@@ -83,5 +95,14 @@ def build_risk_router() -> APIRouter:
             )
         )
         return decision.model_dump(mode="json")
+
+    @router.post("/token-unlock")
+    async def evaluate_token_unlock_risk(
+        payload: TokenUnlockRiskPayload,
+        _auth: str = Depends(require_auth),
+    ) -> dict[str, Any]:
+        analyzer = TokenUnlockAnalyzer()
+        report = analyzer.evaluate(payload.profile, payload.events)
+        return report.model_dump(mode="json")
 
     return router

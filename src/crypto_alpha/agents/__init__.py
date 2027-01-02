@@ -38,6 +38,13 @@ from crypto_alpha.agents.smart_money import (
     normalize_address,
     score_wallet_reputation,
 )
+from crypto_alpha.agents.token_unlocks import (
+    TokenSupplyProfile,
+    TokenUnlockAnalyzer,
+    UnlockEvent,
+    UnlockRiskReport,
+    parse_defillama_unlocks,
+)
 
 __all__ = [
     "DEFAULT_MAJOR_SYMBOLS",
@@ -61,6 +68,10 @@ __all__ = [
     "SecurityDecision",
     "SmartMoneyAgent",
     "SmartMoneySignal",
+    "TokenSupplyProfile",
+    "TokenUnlockAnalyzer",
+    "UnlockEvent",
+    "UnlockRiskReport",
     "WalletActivityEvent",
     "WalletClassification",
     "check_wallet_exclusion",
@@ -68,5 +79,6 @@ __all__ = [
     "normalize_address",
     "normalize_base_symbol",
     "parse_defillama_protocols",
+    "parse_defillama_unlocks",
     "score_wallet_reputation",
 ]
